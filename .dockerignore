@@ -1,0 +1,9 @@
+.venv
+results
+samples
+**/__pycache__
+*.pdf
+*.jpg
+*.jpeg
+*.png
+.git

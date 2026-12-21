@@ -1,0 +1,27 @@
+# systemd unit for running directly on a Linux VPS (no Docker). Installed by deploy/install_ubuntu.sh.
+[Unit]
+Description=CPU-only invoice OCR extraction API
+After=network.target
+
+[Service]
+Type=simple
+User=ocr
+Group=ocr
+WorkingDirectory=/opt/invoice-ocr
+Environment=PADDLE_PDX_CACHE_HOME=/opt/invoice-ocr/models
+Environment=PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+Environment=OCR_RESULTS_DIR=/opt/invoice-ocr/results
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=PYTHONUNBUFFERED=1
+# Required header X-API-Key for /v1/* (install script generates a random one)
+Environment=OCR_API_KEY=change-me-to-a-long-random-string
+# --workers 0 = auto: one single-thread worker per vCPU, capped by RAM (~0.9 GB each)
+ExecStart=/opt/invoice-ocr/.venv/bin/python -m invoice_ocr serve --host 127.0.0.1 --port 8000 --workers 0 --max-pending 200
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+# Set MemoryMax >= workers x 0.9 GB + 1.5 GB
+MemoryMax=16G
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# Python / venv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Extracted results contain customer personal data: never commit
+results/
+
+# Never commit real invoices
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.tif
+*.tiff
+samples/
+
+# Secrets
+.env

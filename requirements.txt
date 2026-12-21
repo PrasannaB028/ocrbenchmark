@@ -1,0 +1,17 @@
+# CPU-only runtime (Python 3.11, x86_64). Install PaddlePaddle CPU FIRST from the official CPU index:
+#   pip install paddlepaddle==3.2.2 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+# then:
+#   pip install -r requirements.txt
+#   pip install -e . --no-deps
+paddlepaddle==3.2.2
+paddleocr==3.8.0
+paddlex==3.8.0
+opencv-contrib-python==4.10.0.84
+numpy==2.3.5
+pillow==13.0.0
+pymupdf==2.2
+pypdfium2==5.15.2
+pyclipper==1.4.0
+shapely==2.2.0
+psutil==7.2.2
+aiohttp==3.14.5
