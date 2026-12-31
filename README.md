@@ -1,5 +1,8 @@
 # Invoice OCR (CPU only)
 
+> **Form 20 / RC / HSRP reader:** a separate reader in this repository, with its own models, web page and API (port 8020), confidence score and
+> validation. Start here: **[docs/FORM20_API.md](docs/FORM20_API.md)**. Coding agents: [AGENTS.md](AGENTS.md). The rest of this page is about invoices.
+
 Reads vehicle sale invoices (digital PDFs, scanned PDFs, phone photos, WhatsApp images, screenshots) and returns
 customer and vehicle details as JSON. Everything runs **locally on CPU**: no GPU, no cloud OCR, no LLM API, and no network
 access at runtime. The OCR models (13 MB) are bundled in `models/`.
