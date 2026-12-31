@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Form 20 benchmark</title>
+<style>
+  :root { --ink:#18212f; --soft:#5d6b7e; --line:#dfe4ea; --bg:#f4f6f8; --go:#0b6b53; --warn:#9a5200; --bad:#b3261e }
+  * { box-sizing:border-box } body { margin:0; font:15px/1.45 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--bg) }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 24px; display:flex; gap:20px; align-items:center; flex-wrap:wrap }
+  h1 { font-size:18px; margin:0 } h2 { font-size:16px; margin:0 0 10px } h3 { font-size:14px; margin:0 0 6px }
+  nav button { font:inherit; border:0; background:none; padding:6px 10px; cursor:pointer; color:var(--soft); border-bottom:2px solid transparent }
+  nav button.on { color:var(--ink); border-color:var(--go); font-weight:600 }
+  main { max-width:1280px; margin:20px auto; padding:0 20px } section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px }
+  table { border-collapse:collapse; width:100% } th,td { text-align:left; vertical-align:top; padding:6px 8px; border-bottom:1px solid var(--line) } th { color:var(--soft); font-size:13px; font-weight:600 }
+  .num { text-align:right; font-variant-numeric:tabular-nums } .soft { color:var(--soft) } .scroll { overflow-x:auto }
+  .complete,.found { color:var(--go) } .partial,.check { color:var(--warn) } .review_needed,.error,.not_read { color:var(--bad) }
+  .split { display:grid; grid-template-columns:320px minmax(0,1fr); gap:16px } .two { display:grid; grid-template-columns:1fr 1fr; gap:20px }
+  #list { max-height:75vh; overflow:auto } #list button { display:block; width:100%; text-align:left; font:inherit; border:0; border-bottom:1px solid var(--line); background:none; padding:7px 8px; cursor:pointer; overflow-wrap:anywhere }
+  #list button.on { background:#eef5f2 } input[type=search] { font:inherit; width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:6px; margin-bottom:8px }
+  td.v { font-weight:600; overflow-wrap:anywhere } @media (max-width:900px) { .split,.two { grid-template-columns:1fr } #list { max-height:260px } }
+</style>
+</head>
+<body>
+<header><h1>Form 20 benchmark</h1><nav><button data-t="sum" class="on">Results</button><button data-t="kv">Keys and values</button></nav></header>
+<main><div id="sum"></div>
+<div id="kv" class="split" hidden><section><input type="search" id="q" placeholder="Search file, name, chassis…" aria-label="Search"><label class="soft"><input type="checkbox" id="all"> show empty keys</label><div id="list"></div></section><section id="one"></section></div></main>
+<script>
+const D = /*DATA*/null, B = D.b, $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const pct = (a, n) => n ? (100 * a / n).toFixed(a === n ? 0 : 1) + "%" : "–";
+const word = { complete:"Complete", partial:"To check", review_needed:"Needs review", error:"Failed", found:"Found", check:"Check", not_read:"Not read", blank:"Blank in form", not_in_form20:"Not in Form 20" };
+const tab = (head, rows) => `<div class="scroll"><table><tr>${head.map((h, i) => `<th class="${i && typeof rows[0]?.[i] === "number" ? "num" : ""}">${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td class="${typeof c === "number" ? "num" : ""}">${typeof c === "number" ? c : c ?? ""}</td>`).join("")}</tr>`).join("")}</table></div>`;
+const missed = (B.printed_words_missed || []).reduce((s, x) => s + x[1], 0);
+let h = `<section><h2>Files</h2>${tab(["Item", "Count"], [["Files in folder", B.files], ["Different files (exact copies removed)", B.different_files], ["Form 20s: digital", B.digital], ["Form 20s: scanned", B.scans], ...Object.entries(B.quality).map(([k, v]) => [`<span class="${k}">${word[k]}</span>`, v])])}<p class="soft">Not a filled Form 20: ${esc(B.not_form20.join(", ") || "none")}</p></section>
+<section><h2>Speed on this CPU</h2>${tab(["Test", "Seconds"], [[`Whole folder, ${B.workers} files at a time`, B.folder_seconds], ["One digital form", B.digital_seconds], ...Object.entries(B.latency || {}).map(([n, s]) => [`One scanned form, ${n} CPU thread${n > 1 ? "s" : ""}`, s])])}</section>`;
+if (B.accuracy) {
+  h += `<section><h2>Digital forms: nothing left out?</h2><p>${B.printed_words - missed} of ${B.printed_words} printed value words are in the output (${pct(B.printed_words - missed, B.printed_words)}).</p>${missed ? `<p class="soft">Missing: ${esc(B.printed_words_missed.map((x) => `${x[0]} (${x[1]})`).join(", "))}</p>` : ""}</section>
+  <section><h2>Accuracy on simulated scans and photos</h2><p class="soft">${B.simulated_forms} digital forms were turned into images and read again. The text inside the PDF is the answer key. Spaces, punctuation and upper/lower case are ignored.</p>${tab(["Image quality", "Values", "Correct", "Accuracy", "Wrong, marked for checking", "Wrong, not marked"], Object.entries(B.accuracy).map(([k, c]) => { const a = c.correct || 0, f = c.flagged || 0, s = c.silent || 0; return [k, a + f + s, a, pct(a, a + f + s), f, s]; }))}</section>`;
+}
+h += `<section><h2>Every field</h2><p class="soft">Filled = value found in the ${D.forms} different forms. Accuracy is from the simulated images.</p>${tab(["No.", "Field", "Filled", "To check", "Not read", "Tested", "Accuracy"], D.fields.map(([n, l, a, c, x, f]) => { const g = f.correct || 0, t = g + (f.flagged || 0) + (f.silent || 0); return [esc(n), esc(l), a + c, c, x, t, pct(g, t)]; }))}</section>`;
+if (B.wrong?.length) h += `<section><h2>Every mistake in the simulated test</h2>${tab(["Image", "File", "Field", "Correct value", "Read as", "Marked?"], B.wrong.map((w) => [w.level, esc(w.file), esc(w.field), esc(w.true ?? "(blank)"), esc(w.read ?? "(nothing)"), w.flagged ? "yes" : '<span class="not_read">no</span>']))}</section>`;
+$("#sum").innerHTML = h;
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => { document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b)); $("#sum").hidden = b.dataset.t !== "sum"; $("#kv").hidden = b.dataset.t !== "kv"; });
+let cur = 0;
+const hay = D.files.map((f) => (f.n + " " + f.g.flat().map((x) => x[2] || "").join(" ")).toLowerCase());
+function list() { const q = $("#q").value.toLowerCase().trim(); $("#list").innerHTML = D.files.map((f, i) => hay[i].includes(q) ? `<button data-i="${i}" class="${i === cur ? "on" : ""}">${esc(f.n)}<br><span class="${f.q}">${word[f.q]}</span></button>` : "").join("") || '<p class="soft">No match.</p>'; }
+function one() {
+  const f = D.files[cur], all = $("#all").checked;
+  const t = (rows, num) => `<table>${rows.filter((x) => all || x[2] || x[3] === "not_read").map((x) => `<tr>${num ? `<td class="soft">${esc(x[0])}</td>` : ""}<td class="soft">${esc(x[1])}</td><td class="v">${esc(x[2] || "")}${x[3] === "found" ? "" : ` <span class="${x[3]}" style="font-weight:400">${word[x[3]]}</span>`}</td></tr>`).join("")}</table>`;
+  $("#one").innerHTML = `<h2>${esc(f.n)}</h2><p><span class="${f.q}">${word[f.q]}</span> <span class="soft">${esc(f.r)} · ${f.t} s</span></p>${f.m.map((m) => `<p class="soft">${esc(m)}</p>`).join("")}${f.g.flat().length ? `<div class="two"><div><h3>RC details</h3>${t(f.g[0])}</div><div><h3>All Form 20 fields</h3>${f.g[1].length ? t(f.g[1], true) : t(f.g[2])}</div></div>` : ""}`;
+}
+$("#list").onclick = (e) => { const b = e.target.closest("button"); if (b) { cur = +b.dataset.i; list(); one(); } };
+$("#q").oninput = list; $("#all").onchange = one; list(); one();
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle document reader</title>
+<style>
+  :root { --ink:#18212f; --soft:#5d6b7e; --line:#dfe4ea; --bg:#f4f6f8; --go:#0b6b53; --warn:#9a5200; --bad:#b3261e; }
+  * { box-sizing:border-box } body { margin:0; font:15px/1.45 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--bg) }
+  header { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:14px 24px; background:#fff; border-bottom:1px solid var(--line) }
+  h1 { font-size:18px; margin:0; margin-right:auto } h2 { font-size:15px; margin:0 0 8px }
+  main { max-width:1240px; margin:20px auto; padding:0 20px } section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px }
+  #drop { display:block; border:2px dashed #b8c2ce; border-radius:8px; padding:26px; text-align:center; cursor:pointer; color:var(--soft) }
+  #drop.over, #drop:focus-within { border-color:var(--go); color:var(--ink) } #drop input { position:absolute; opacity:0; width:1px }
+  button { font:inherit; padding:7px 14px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer } button:disabled { opacity:.5; cursor:default }
+  .bar { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap } .soft { color:var(--soft) }
+  .scroll { overflow-x:auto } table { border-collapse:collapse; width:100% } th,td { text-align:left; vertical-align:top; padding:7px 8px; border-bottom:1px solid var(--line) }
+  th { font-weight:600; color:var(--soft); font-size:13px } #rows tr { cursor:pointer } #rows tr:hover, #rows tr.on { background:#eef5f2 }
+  .complete { color:var(--go) } .partial { color:var(--warn) } .review_needed, .error { color:var(--bad) } td b { font-weight:600 }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:24px } @media (max-width:860px) { .two { grid-template-columns:1fr } }
+  .low { background:#fff3e0 } input[type=password] { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px }
+</style>
+</head>
+<body>
+<header><h1>Vehicle document reader</h1><label>Accept <select id="type"><option value="">Form 20, RC or HSRP</option><option value="form20">only Form 20</option><option value="rc">only RC</option><option value="hsrp">only HSRP</option></select></label><label class="soft">API key <input type="password" id="key" placeholder="only if the server needs one"></label></header>
+<main>
+  <section>
+    <label id="drop"><b>Drop Form 20, RC or HSRP files here</b> or click to choose<br>PDF, JPG, PNG, WEBP, HEIC, BMP or TIFF<input id="pick" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.webp,.bmp,.tif,.tiff,.gif,.heic,.heif"></label>
+    <div class="bar"><label><input type="checkbox" id="one"> The files I add together are pages of one document (page photos)</label></div>
+    <div class="bar"><button id="csv" disabled>Download CSV</button><button id="json" disabled>Download JSON</button><span class="soft" id="state" role="status"></span></div>
+  </section>
+  <section><h2>Files</h2><div class="scroll"><table><thead><tr><th>File</th><th>Document</th><th>Result</th><th>Confidence</th><th>Time</th><th>Owner</th><th>Model</th><th>Chassis</th><th>Engine</th></tr></thead><tbody id="rows"><tr><td colspan="9" class="soft">No files yet.</td></tr></tbody></table></div></section>
+  <section id="detail" hidden></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s), files = [], names = { complete:"Complete", partial:"Please check", review_needed:"Needs review", error:"Failed" };
+const kinds = { form20:"Form 20", rc:"RC", hsrp:"HSRP" };
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const key = $("#key"); key.value = localStorage.getItem("ocr_api_key") || ""; key.onchange = () => localStorage.setItem("ocr_api_key", key.value.trim());
+let open = -1, busy = 0; const waiting = [];
+const pct = (n) => n == null ? "" : (Math.floor(n * 1000) / 10).toFixed(1) + "%";
+const nice = (f) => f.replace(/_/g, " ");
+function draw() {
+  $("#rows").innerHTML = files.map((f, i) => { const d = f.data, v = (g, k) => esc(d?.[g]?.[k]?.value || "");
+    return `<tr data-i="${i}" class="${i === open ? "on" : ""}"><td>${esc(f.name)}</td><td>${esc(kinds[d?.document_type] || (d ? "Not accepted" : ""))}</td><td class="${esc(d?.quality)}">${d ? names[d.quality] || "Failed" : "Reading…"}</td><td>${pct(d?.confidence?.score)}</td><td>${d?.time_s != null ? d.time_s.toFixed(2) + " s" : ""}</td>` +
+      ["name", "model_name", "chassis_number", "engine_number"].map((k) => `<td>${v(d?.hsrp_details ? "hsrp_details" : "rc_details", k)}</td>`).join("") + "</tr>"; }).join("");
+  const done = files.filter((f) => f.data).length;
+  $("#state").textContent = files.length ? `${done} of ${files.length} read` : ""; $("#csv").disabled = $("#json").disabled = !done;
+}
+$("#rows").onclick = (e) => { const r = e.target.closest("tr[data-i]"); if (r) { open = +r.dataset.i; draw(); show(files[open]); } };
+function show(f) {
+  const box = $("#detail"), d = f.data; box.hidden = false;
+  if (!d?.rc_details && !d?.hsrp_details) { box.innerHTML = `<h2>${esc(f.name)}</h2><p class="error">${esc(d?.error || "Still reading…")}</p>`; return; }
+  const why = { blank:"blank in form", not_in_form20:"not in Form 20" };
+  const low = (x) => x.needs_check ? ' class="low" title="The reader was unsure. Please check."' : "";
+  const list = (g, num) => `<table>${Object.values(d[g]).map((x) => `<tr${low(x)}>${num ? `<td class="soft">${esc(x.number)}</td>` : ""}<td class="soft">${esc(x.label)}</td><td>${x.value ? `<b>${esc(x.value)}</b>` : `<span class="soft">${why[x.status] || "–"}</span>`}</td><td class="soft">${x.value ? pct(x.confidence) : ""}</td></tr>`).join("")}</table>`;
+  box.innerHTML = `<h2>${esc(f.name)}</h2><p>Confidence <b>${pct(d.confidence.score)}</b> <span class="soft">(lowest: ${esc(nice(d.confidence.lowest_field))} ${pct(d.confidence.lowest_score)})</span></p>${d.flags.length ? `<p class="partial">Please check: ${esc(d.flags.map(nice).join(", "))}</p>` : ""}${(d.validation?.errors || []).map((e) => `<p class="error">✗ ${esc(e.message)}</p>`).join("")}${d.validation?.valid ? `<p class="complete">✓ ${kinds[d.document_type]}: all checks passed</p>` : ""}${(d.notes || []).map((n) => `<p class="soft">${esc(n)}</p>`).join("")}
+    <div class="two">${d.rc_details ? `<div><h2>RC details</h2>${list("rc_details")}</div>` : ""}${d.form20_fields ? `<div><h2>All Form 20 fields</h2>${list("form20_fields", true)}</div>` : ""}${d.hsrp_details ? `<div><h2>HSRP details</h2>${list("hsrp_details")}</div>` : ""}</div>`;
+  box.scrollIntoView({ behavior:"smooth" });
+}
+async function next() {
+  if (busy >= 3 || !waiting.length) return;
+  busy++; const f = waiting.shift();
+  try {
+    for (;;) {
+      const body = new FormData(); f.parts.forEach((p) => body.append("file", p, p.name));
+      const r = await fetch("/v1/form20" + ($("#type").value ? "?type=" + $("#type").value : ""), { method:"POST", body, headers: key.value.trim() ? { "X-API-Key": key.value.trim() } : {} });
+      if (r.status === 503) { await new Promise((s) => setTimeout(s, 2000)); continue; }
+      f.data = await r.json(); if (!f.data.quality) f.data.quality = "error";
+      if (r.status === 401) f.data.error = "Enter the API key at the top right, then add the file again."; break;
+    }
+  } catch (e) { f.data = { quality:"error", error:"Could not reach the server." }; }
+  f.parts = null; f.data.file_name = f.name; busy--; draw(); if (files.length === 1) { open = 0; draw(); show(f); } next();
+}
+function add(list) { for (const parts of $("#one").checked && list.length ? [[...list]] : [...list].map((x) => [x])) { const f = { name:parts.map((p) => p.name).join(" + "), parts }; files.push(f); waiting.push(f); } draw(); next(); next(); next(); }
+$("#pick").onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
+const drop = $("#drop"); ["dragover", "dragleave", "drop"].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.toggle("over", n === "dragover"); if (n === "drop") add(e.dataTransfer.files); }));
+function save(text, name, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const ready = () => files.filter((f) => f.data).map((f) => f.data);
+$("#json").onclick = () => save(JSON.stringify(ready(), null, 2), "form20.json", "application/json");
+function csvText(rows) {
+  const s = { rc_details:{}, form20_fields:{}, hsrp_details:{} }; rows.forEach((r) => Object.keys(s).forEach((g) => { s[g] = { ...r[g], ...s[g] }; })); const cols = rows.length ? Object.keys(s).flatMap((g) => Object.entries(s[g]).filter(([, f]) => f.status !== "not_in_form20").map(([k, f]) => [g, k, ({ rc_details:"RC details", form20_fields:"Form 20", hsrp_details:"HSRP" }[g] + ": " + (f.number ? f.number + " " : "")) + f.label])) : [];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, cell = (v) => q(/^\d{12,}$/.test(v || "") ? `="${v}"` : /^[=+@]/.test(v || "") ? "'" + v : v);
+  return "\ufeff" + [["File", "Document", "Quality", "Confidence", "Check these", "Notes", "Seconds", ...cols.map((c) => c[2])].map(q).join(","), ...rows.map((r) => [q(r.file_name), q(r.document_type), q(r.quality), q(r.confidence?.score), q((r.flags || []).join(", ")), q([...(r.notes || []), r.error, ...(r.validation?.errors || []).map((e) => e.message)].filter(Boolean).join("; ")), q(r.time_s), ...cols.map(([g, k]) => cell(r[g]?.[k]?.value))].join(","))].join("\n");
+}
+$("#csv").onclick = () => save(csvText(ready()), "form20.csv", "text/csv");
+</script>
+</body>
+</html>
